@@ -1,4 +1,4 @@
-import { test as base, expect } from '@playwright/test';
+import { test as base } from '@playwright/test';
 import { LoginPage } from '@pages/LoginPage';
 import { InventoryPage } from '@pages/InventoryPage';
 import { CartPage } from '@pages/CartPage';
@@ -32,4 +32,4 @@ export const test = base.extend<Fixtures> ({
 });
 
 // 3) Re-export expect so specs import BOTH from '@Fixtures'
-export {expect};
+export {expect} from '../utils/matchers';
