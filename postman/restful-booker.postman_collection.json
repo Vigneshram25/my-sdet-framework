@@ -1,0 +1,122 @@
+{
+  "info": {
+    "name": "Restful Booker - auth + CRUD",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "https://restful-booker.herokuapp.com" }
+  ],
+  "item": [
+    {
+      "name": "01 Health check",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('ping returns 201', () => pm.response.to.have.status(201));"
+      ] } }],
+      "request": { "method": "GET", "url": "{{baseUrl}}/ping" }
+    },
+    {
+      "name": "02 Auth - get token",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('status 200', () => pm.response.to.have.status(200));",
+        "const body = pm.response.json();",
+        "pm.test('token returned', () => pm.expect(body.token, 'reason: ' + body.reason).to.be.a('string').and.not.empty);",
+        "pm.collectionVariables.set('token', body.token);"
+      ] } }],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Accept", "value": "application/json" }
+        ],
+        "body": { "mode": "raw", "raw": "{\"username\":\"{{username}}\",\"password\":\"{{password}}\"}" },
+        "url": "{{baseUrl}}/auth"
+      }
+    },
+    {
+      "name": "03 Create booking",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('status 200', () => pm.response.to.have.status(200));",
+        "const body = pm.response.json();",
+        "pm.test('bookingid is a number', () => pm.expect(body.bookingid).to.be.a('number'));",
+        "pm.test('firstname saved', () => pm.expect(body.booking.firstname).to.eql('Newman'));",
+        "pm.test('response under 3s', () => pm.expect(pm.response.responseTime).to.be.below(3000));",
+        "pm.collectionVariables.set('bookingid', body.bookingid);"
+      ] } }],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Accept", "value": "application/json" }
+        ],
+        "body": { "mode": "raw", "raw": "{\"firstname\":\"Newman\",\"lastname\":\"QA-{{$timestamp}}\",\"totalprice\":150,\"depositpaid\":true,\"bookingdates\":{\"checkin\":\"2026-12-10\",\"checkout\":\"2026-12-12\"},\"additionalneeds\":\"Breakfast\"}" },
+        "url": "{{baseUrl}}/booking"
+      }
+    },
+    {
+      "name": "04 Get booking",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('status 200', () => pm.response.to.have.status(200));",
+        "const body = pm.response.json();",
+        "pm.test('same booking came back', () => {",
+        "  pm.expect(body.firstname).to.eql('Newman');",
+        "  pm.expect(body.bookingdates.checkin).to.eql('2026-12-10');",
+        "});"
+      ] } }],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Accept", "value": "application/json" }],
+        "url": "{{baseUrl}}/booking/{{bookingid}}"
+      }
+    },
+    {
+      "name": "05 Update booking (with token)",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('status 200', () => pm.response.to.have.status(200));",
+        "pm.test('firstname updated', () => pm.expect(pm.response.json().firstname).to.eql('Updated'));"
+      ] } }],
+      "request": {
+        "method": "PUT",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Accept", "value": "application/json" },
+          { "key": "Cookie", "value": "token={{token}}" }
+        ],
+        "body": { "mode": "raw", "raw": "{\"firstname\":\"Updated\",\"lastname\":\"QA\",\"totalprice\":200,\"depositpaid\":false,\"bookingdates\":{\"checkin\":\"2026-12-10\",\"checkout\":\"2026-12-12\"},\"additionalneeds\":\"Dinner\"}" },
+        "url": "{{baseUrl}}/booking/{{bookingid}}"
+      }
+    },
+    {
+      "name": "06 Update booking WITHOUT token (negative)",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('no token is forbidden (403)', () => pm.response.to.have.status(403));"
+      ] } }],
+      "request": {
+        "method": "PUT",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Accept", "value": "application/json" }
+        ],
+        "body": { "mode": "raw", "raw": "{\"firstname\":\"Hacker\",\"lastname\":\"QA\",\"totalprice\":1,\"depositpaid\":false,\"bookingdates\":{\"checkin\":\"2026-12-10\",\"checkout\":\"2026-12-12\"},\"additionalneeds\":\"None\"}" },
+        "url": "{{baseUrl}}/booking/{{bookingid}}"
+      }
+    },
+    {
+      "name": "07 Delete booking",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('delete returns 201 (Restful Booker quirk)', () => pm.response.to.have.status(201));"
+      ] } }],
+      "request": {
+        "method": "DELETE",
+        "header": [{ "key": "Cookie", "value": "token={{token}}" }],
+        "url": "{{baseUrl}}/booking/{{bookingid}}"
+      }
+    },
+    {
+      "name": "08 Get after delete (negative)",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('deleted booking is gone (404)', () => pm.response.to.have.status(404));"
+      ] } }],
+      "request": { "method": "GET", "url": "{{baseUrl}}/booking/{{bookingid}}" }
+    }
+  ]
+}
