@@ -15,7 +15,8 @@
       "@db/*": ["./src/db/*"],
       "@utils/*": ["./src/utils/*"],
       "@config/*": ["./src/config/*"],
-      "@fixtures": ["./src/fixtures/index.ts"]
+      "@fixtures": ["./src/fixtures/index.ts"],
+      "@mocks/*": ["./src/mocks/*"]
     },
     "types": ["node"]
   },
