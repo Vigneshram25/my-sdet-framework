@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine          # official image; "alpine" = small (~100 MB)
+    container_name: sdet-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}   # read from .env, never hardcoded
+      POSTGRES_DB: shopdb
+    ports:
+      - "5434:5432"                    # your PC's port : the container's port
+    volumes:
+      - ./db/init:/docker-entrypoint-initdb.d:ro   # our SQL files, run on first start (read-only)
+      - pgdata:/var/lib/postgresql/data            # keeps data between restarts
+    healthcheck:                       # "is Postgres ready to accept connections?"
+      test: ["CMD-SHELL", "pg_isready -U postgres -d shopdb"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
