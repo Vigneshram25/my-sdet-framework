@@ -19,7 +19,9 @@
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
     "db:reset": "docker compose down -v && docker compose up -d",
-    "test:db": "playwright test --project=db"
+    "test:db": "playwright test --project=db",
+    "shop:start": "node demo-shop/server.cjs",
+    "test:fullstack": "playwright test -c playwright.fullstack.config.ts"
   },
   "keywords": [],
   "author": "",
@@ -34,6 +36,7 @@
     "allure": "^3.33.0",
     "allure-playwright": "^3.14.0",
     "dotenv": "^18.0.9",
+    "express": "^5.3.0",
     "newman": "^6.2.3",
     "pg": "^8.23.1",
     "typescript": "^7.0.2"
