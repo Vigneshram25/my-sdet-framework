@@ -8,7 +8,7 @@ on:
     branches: [develop]         # after a merge into develop
   workflow_dispatch:            # a "Run workflow" button for manual runs
 
-# The job can only READ the repo (least privilege)
+# The jobs can only READ the repo (least privilege)
 permissions:
   contents: read
 
@@ -18,10 +18,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # ───────────── Job 1: Type-check & API tests (same as 6.1) ─────────────
   api-tests:
     name: Type-check & API tests
-    runs-on: ubuntu-latest        # a fresh Linux VM from GitHub
-    timeout-minutes: 15           # never hang forever
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Check out code
@@ -31,7 +32,7 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: 24
-          cache: npm              # caches downloaded npm packages, so later runs are faster
+          cache: npm
 
       - name: Install dependencies (exact versions from package-lock)
         run: npm ci
@@ -46,3 +47,60 @@ jobs:
 
       - name: Run API tests
         run: npx playwright test --project=api
+
+  # ───────────── Job 2: UI tests on Chromium (NEW in 6.2) ─────────────
+  ui-tests:
+    name: UI tests (chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v6
+
+      - name: Set up Node 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium + Linux system libraries
+        run: npx playwright install --with-deps chromium
+
+      - name: Create .env from secret
+        env:
+          ENV_FILE: ${{ secrets.ENV_FILE }}
+        run: printf '%s\n' "$ENV_FILE" | tr -d '\r' > .env
+
+      - name: Run UI tests (setup login runs first automatically)
+        run: npx playwright test --project=chromium
+
+      # Always upload the HTML report (pass or fail), unless the run was cancelled
+      - name: Upload HTML report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-html-report
+          path: playwright-report/
+          retention-days: 7
+
+      # Traces, screenshots and videos only matter when something failed
+      - name: Upload traces, screenshots and videos (on failure)
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-test-results
+          path: test-results/
+          retention-days: 7
+
+      - name: Upload Allure results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-allure-results
+          path: allure-results/
+          retention-days: 7
+          if-no-files-found: ignore

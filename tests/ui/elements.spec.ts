@@ -26,7 +26,7 @@ test.describe('Form Elements', () => {
         await expect(dropdown.locator('option:checked')).toHaveText('Option 1');
     });
 
-    test('radio, day checkboxes, country snd multi-select @regresion', async ({ page }) => {
+    test('radio, day checkboxes, country and multi-select @regression', async ({ page }) => {
         await page.goto(SITES.practice);
         //radio: only one in the group can be selected
         await page.locator('#male').check();
@@ -61,7 +61,7 @@ test.describe('Mouse, Keyboard, waits, upload, auth', () => {
         await expect(firstFigure.getByRole('heading', { name: 'name: user1 '})).toBeVisible();
     });
 
-    test('keyboard: pressa a key @regression', async ({ page }) => {
+    test('keyboard: press a key @regression', async ({ page }) => {
         await page.goto(`${SITES.theInternet}/key_presses`);
         await page.locator('#target').press('A');
         await expect(page.locator('#result')).toHaveText('You entered: A');
