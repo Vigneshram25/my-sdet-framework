@@ -35,6 +35,8 @@ export default defineConfig({
 
     { name: 'learning', testDir: './tests/learning' },
 
+    { name: 'db', testDir: './tests/db', },
+
     // 2) browser projects wait for 'setup', then start every test already logged in
     { name: 'chromium', testDir: './tests/ui', dependencies: ['setup'], use: { ...devices['Desktop Chrome'], storageState: AUTH_FILE } },
     { name: 'firefox', testDir: './tests/ui', grep: /@smoke/, dependencies: ['setup'], use: { ...devices['Desktop Firefox'], storageState: AUTH_FILE } },
@@ -47,6 +49,5 @@ export default defineConfig({
         extraHTTPHeaders: { Accept: 'application/json' },     // ask the server for JSON on every request
       },
     },
-    { name: 'db', testDir: './tests/db' },
   ],
 });

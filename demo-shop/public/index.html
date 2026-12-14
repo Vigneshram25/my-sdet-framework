@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>SDET Demo Shop</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem; max-width: 760px; }
+    table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+    th, td { border: 1px solid #ccc; padding: .4rem .6rem; text-align: left; }
+    input[type=number] { width: 4.5rem; }
+    [role=alert] { color: #b00020; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <h1>SDET Demo Shop</h1>
+
+  <label>Customer email
+    <input data-test="customer-email" type="email" placeholder="you@example.com">
+  </label>
+
+  <table>
+    <thead><tr><th>Product</th><th>Price</th><th>Stock</th><th>Qty</th></tr></thead>
+    <tbody data-test="product-list"></tbody>
+  </table>
+
+  <button data-test="place-order">Place order</button>
+  <div data-test="result" aria-live="polite"></div>
+
+  <script>
+    const list = document.querySelector('[data-test="product-list"]');
+    const result = document.querySelector('[data-test="result"]');
+
+    // Build elements with textContent (never innerHTML with data): XSS-safe
+    function span(testId, text) {
+        const s = document.createElement('span');
+        s.dataset.test = testId;
+        s.textContent = String(text);
+        return s;
+    }
+
+    async function loadProducts() {
+        const products = await (await fetch('/api/products')).json();
+        list.replaceChildren(...products.map((p) => {
+            const row = document.createElement('tr');
+            row.dataset.test = 'product-row';
+            for (const [testId, value] of [['product-name', p.name], ['product-price', p.price], ['product-stock', p.stock]]) {
+                const cell = document.createElement('td');
+                cell.dataset.test = testId;
+                cell.textContent = value;
+                row.append(cell);
+            }
+            const qty = document.createElement('input');
+            qty.type = 'number';
+            qty.min = '0';
+            qty.value = '0';
+            qty.dataset.test = 'qty-' + p.id;
+            qty.dataset.productId = p.id;
+            qty.setAttribute('aria-label', 'Quantity for ' + p.name);
+            const qtyCell = document.createElement('td');
+            qtyCell.append(qty);
+            row.append(qtyCell);
+            return row;
+        }));
+    }
+
+    document.querySelector('[data-test="place-order"]').addEventListener('click', async () => {
+        const email =  document.querySelector('[data-test="customer-email"]').value.trim();
+        const items = [...list.querySelectorAll('input[type=number]')]
+            .map((i) => ({ productId: Number(i.dataset.productId), quantity: Number(i.value) }))
+            .filter((i) => i.quantity > 0);
+
+        const res = await fetch('/api/orders', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, items }),
+        });
+        const body = await res.json();
+        result.replaceChildren();
+
+        if (!res.ok) {
+            const err = document.createElement('p');
+            err.setAttribute('role', 'alert');
+            err.dataset.test = 'order-error';
+            err.textContent = body.error;
+            result.append(err);
+            return;
+        }
+
+        const confirmation = document.createElement('p');
+        confirmation.dataset.test = 'order-confirmation';
+        confirmation.append('Order #', span('order-id', body.id), ' placed .Total: ', span('order-total', body.total));
+
+        const link = document.createElement('a');
+        link.href = '/receipt/' + body.id;
+        link.target = '_blank';         // opens in a NEW TAB
+        link.dataset.test = 'receipt-link';
+        link.textContent = 'View receipt';
+
+        result.append(confirmation, link);
+        await loadProducts();           // stock numbers refresh from the DB
+    });
+
+    loadProducts();
+  </script>
+</body>
+</html>
+
