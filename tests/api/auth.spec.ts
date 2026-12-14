@@ -47,7 +47,7 @@ test.describe('Auth on Restful Booker (cookie token, basic auth, none)', () => {
             headers:{ Cookie: `token=${token}` ,}
         });
         await logResponse('PATCH with Cookie token', res);
-        expect(res.status()).toBe(200);
+        expect(res.status()).toBe(999);
         expect((await res.json()).firstname).toBe('ViaCookie');
     });
 
