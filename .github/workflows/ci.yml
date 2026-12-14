@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # ───────────── Job 1: Type-check & API tests (same as 6.1) ─────────────
+  # ───────────── Job 1: Type-check & API tests (from 6.1) ─────────────
   api-tests:
     name: Type-check & API tests
     runs-on: ubuntu-latest
@@ -48,7 +48,7 @@ jobs:
       - name: Run API tests
         run: npx playwright test --project=api
 
-  # ───────────── Job 2: UI tests on Chromium (NEW in 6.2) ─────────────
+  # ───────────── Job 2: UI tests on Chromium (from 6.2) ─────────────
   ui-tests:
     name: UI tests (chromium)
     runs-on: ubuntu-latest
@@ -78,7 +78,6 @@ jobs:
       - name: Run UI tests (setup login runs first automatically)
         run: npx playwright test --project=chromium
 
-      # Always upload the HTML report (pass or fail), unless the run was cancelled
       - name: Upload HTML report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
@@ -87,7 +86,6 @@ jobs:
           path: playwright-report/
           retention-days: 7
 
-      # Traces, screenshots and videos only matter when something failed
       - name: Upload traces, screenshots and videos (on failure)
         if: ${{ failure() }}
         uses: actions/upload-artifact@v7
@@ -104,3 +102,77 @@ jobs:
           path: allure-results/
           retention-days: 7
           if-no-files-found: ignore
+
+  # ───────────── Job 3: DB & full-stack tests (NEW in 6.3) ─────────────
+  db-tests:
+    name: DB & full-stack tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    # Throwaway CI database: lives only for this job, holds only seed data
+    env:
+      POSTGRES_PASSWORD: ci_throwaway_pw
+      DATABASE_URL: postgresql://postgres:ci_throwaway_pw@localhost:5432/shopdb
+
+    services:
+      postgres:
+        image: postgres:16-alpine          # same version as docker-compose.yml
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_throwaway_pw   # must match DATABASE_URL above
+          POSTGRES_DB: shopdb
+        ports:
+          - 5432:5432
+        # GitHub waits until this healthcheck passes before running any step
+        options: >-
+          --health-cmd "pg_isready -U postgres -d shopdb"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v6
+
+      - name: Set up Node 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Load schema and seed data into Postgres
+        run: |
+          psql --version
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/init/01-schema.sql -f db/init/02-seed.sql
+          psql "$DATABASE_URL" -c "SELECT COUNT(*) AS customers FROM customers;"
+
+      - name: Create .env (secret values + CI database URL)
+        env:
+          ENV_FILE: ${{ secrets.ENV_FILE }}
+        run: |
+          printf '%s\n' "$ENV_FILE" | tr -d '\r' > .env
+          sed -i '/^DATABASE_URL=/d; /^POSTGRES_PASSWORD=/d' .env
+          echo "POSTGRES_PASSWORD=$POSTGRES_PASSWORD" >> .env
+          echo "DATABASE_URL=$DATABASE_URL" >> .env
+
+      - name: Run DB tests
+        run: npm run test:db
+
+      - name: Install Chromium + Linux system libraries
+        run: npx playwright install --with-deps chromium
+
+      - name: Run full-stack tests (webServer starts the demo shop)
+        run: npm run test:fullstack
+
+      - name: Upload report, traces and videos (on failure)
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: db-test-results
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
