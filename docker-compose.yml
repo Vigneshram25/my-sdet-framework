@@ -2,6 +2,7 @@ services:
   postgres:
     image: postgres:16-alpine          # official image; "alpine" = small (~100 MB)
     container_name: sdet-postgres
+    restart: unless-stopped            # auto-start with Docker Desktop (unless you stopped it yourself)
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}   # read from .env, never hardcoded
