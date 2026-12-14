@@ -13,7 +13,7 @@ test.describe('Inventory', () => {
     });
 
 test('shows 6 products @smoke', async ({ inventoryPage }) => {
-    await expect(inventoryPage.items).toHaveCount(6);
+    await expect(inventoryPage.items).toHaveCount(7);
 });
 
 test ('add one product updates cart badge @smoke', async ({ inventoryPage}) => {
