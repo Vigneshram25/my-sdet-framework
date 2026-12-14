@@ -1,0 +1,48 @@
+name: CI
+
+# WHEN does this run?
+on:
+  pull_request:
+    branches: [develop, main]   # every PR into develop or main
+  push:
+    branches: [develop]         # after a merge into develop
+  workflow_dispatch:            # a "Run workflow" button for manual runs
+
+# The job can only READ the repo (least privilege)
+permissions:
+  contents: read
+
+# If you push again to the same PR, cancel the old run that's still going
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api-tests:
+    name: Type-check & API tests
+    runs-on: ubuntu-latest        # a fresh Linux VM from GitHub
+    timeout-minutes: 15           # never hang forever
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v6
+
+      - name: Set up Node 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm              # caches downloaded npm packages, so later runs are faster
+
+      - name: Install dependencies (exact versions from package-lock)
+        run: npm ci
+
+      - name: Type-check
+        run: npx tsc --noEmit
+
+      - name: Create .env from secret
+        env:
+          ENV_FILE: ${{ secrets.ENV_FILE }}
+        run: printf '%s\n' "$ENV_FILE" | tr -d '\r' > .env
+
+      - name: Run API tests
+        run: npx playwright test --project=api
