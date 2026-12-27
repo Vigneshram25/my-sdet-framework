@@ -17,8 +17,22 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Test configuration for ALL jobs (Lesson 6.4c: no more .env file in CI)
+#   vars.*    = Repository VARIABLES: plain config, visible, safe in logs
+#   secrets.* = Repository SECRETS: encrypted, write-only, masked as *** in logs
+env:
+  ENV: ${{ vars.ENV }}
+  UI_BASE_URL: ${{ vars.UI_BASE_URL }}
+  API_BASE_URL: ${{ vars.API_BASE_URL }}
+  SAUCE_USER: ${{ secrets.SAUCE_USER }}
+  SAUCE_PASSWORD: ${{ secrets.SAUCE_PASSWORD }}
+  BOOKER_USER: ${{ secrets.BOOKER_USER }}
+  BOOKER_PASSWORD: ${{ secrets.BOOKER_PASSWORD }}
+  DUMMY_USER: ${{ secrets.DUMMY_USER }}
+  DUMMY_PASSWORD: ${{ secrets.DUMMY_PASSWORD }}
+
 jobs:
-  # ───────────── Job 1: Type-check & API tests (from 6.1) ─────────────
+  # ───────────── Job 1: Type-check & API tests ─────────────
   api-tests:
     name: Type-check & API tests
     runs-on: ubuntu-latest
@@ -40,15 +54,10 @@ jobs:
       - name: Type-check
         run: npx tsc --noEmit
 
-      - name: Create .env from secret
-        env:
-          ENV_FILE: ${{ secrets.ENV_FILE }}
-        run: printf '%s\n' "$ENV_FILE" | tr -d '\r' > .env
-
       - name: Run API tests
         run: npx playwright test --project=api
 
-  # ───────────── Job 2: UI tests on Chromium (from 6.2) ─────────────
+  # ───────────── Job 2: UI tests on Chromium ─────────────
   ui-tests:
     name: UI tests (chromium)
     runs-on: ubuntu-latest
@@ -69,11 +78,6 @@ jobs:
 
       - name: Install Chromium + Linux system libraries
         run: npx playwright install --with-deps chromium
-
-      - name: Create .env from secret
-        env:
-          ENV_FILE: ${{ secrets.ENV_FILE }}
-        run: printf '%s\n' "$ENV_FILE" | tr -d '\r' > .env
 
       - name: Run UI tests (setup login runs first automatically)
         run: npx playwright test --project=chromium
@@ -103,7 +107,7 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-  # ───────────── Job 3: DB & full-stack tests (NEW in 6.3) ─────────────
+  # ───────────── Job 3: DB & full-stack tests ─────────────
   db-tests:
     name: DB & full-stack tests
     runs-on: ubuntu-latest
@@ -123,7 +127,6 @@ jobs:
           POSTGRES_DB: shopdb
         ports:
           - 5432:5432
-        # GitHub waits until this healthcheck passes before running any step
         options: >-
           --health-cmd "pg_isready -U postgres -d shopdb"
           --health-interval 5s
@@ -148,15 +151,6 @@ jobs:
           psql --version
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/init/01-schema.sql -f db/init/02-seed.sql
           psql "$DATABASE_URL" -c "SELECT COUNT(*) AS customers FROM customers;"
-
-      - name: Create .env (secret values + CI database URL)
-        env:
-          ENV_FILE: ${{ secrets.ENV_FILE }}
-        run: |
-          printf '%s\n' "$ENV_FILE" | tr -d '\r' > .env
-          sed -i '/^DATABASE_URL=/d; /^POSTGRES_PASSWORD=/d' .env
-          echo "POSTGRES_PASSWORD=$POSTGRES_PASSWORD" >> .env
-          echo "DATABASE_URL=$DATABASE_URL" >> .env
 
       - name: Run DB tests
         run: npm run test:db

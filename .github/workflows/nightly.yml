@@ -1,0 +1,70 @@
+name: Nightly cross-browser
+
+on:
+  schedule:
+    - cron: '30 20 * * *'       # 20:30 UTC = 02:00 IST, every night (runs from the DEFAULT branch: main)
+  workflow_dispatch:            # "Run workflow" button / gh workflow run
+  pull_request:                 # also run on a PR that CHANGES this file, so we can test it before merging
+    paths:
+      - '.github/workflows/nightly.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ENV: ${{ vars.ENV }}
+  UI_BASE_URL: ${{ vars.UI_BASE_URL }}
+  API_BASE_URL: ${{ vars.API_BASE_URL }}
+  SAUCE_USER: ${{ secrets.SAUCE_USER }}
+  SAUCE_PASSWORD: ${{ secrets.SAUCE_PASSWORD }}
+
+jobs:
+  cross-browser:
+    name: UI tests (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    strategy:
+      fail-fast: false            # if firefox fails, still finish webkit (we want BOTH results)
+      matrix:
+        browser: [firefox, webkit]
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v6
+
+      - name: Set up Node 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # chromium is ALSO needed: the 'setup' login project runs on the default browser (chromium)
+      - name: Install ${{ matrix.browser }} + chromium (for setup) + Linux libraries
+        run: npx playwright install --with-deps chromium ${{ matrix.browser }}
+
+      - name: Run UI tests on ${{ matrix.browser }}
+        run: npx playwright test --project=${{ matrix.browser }}
+
+      - name: Upload HTML report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-${{ matrix.browser }}-report
+          path: playwright-report/
+          retention-days: 14
+
+      - name: Upload traces, screenshots and videos (on failure)
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-${{ matrix.browser }}-results
+          path: test-results/
+          retention-days: 14
