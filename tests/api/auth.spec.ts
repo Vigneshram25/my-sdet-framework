@@ -1,14 +1,7 @@
-import { test, expect, APIRequestContext, APIResponse } from '@playwright/test';
+import { test, expect, APIRequestContext } from '@playwright/test';
 import { env, SITES } from '@config/env';
+import { logResponse, logSecret, logValue } from '../../src/utils/apiLogger';   // shared, redacting logger (Lesson 6.4b)
 
-
-//------------------small log helper (same idea as 4.2)--------------------------
-async function logResponse(label: string, response: APIResponse): Promise<void> {
-    const text = await response.text();
-    let body: unknown = text;
-    try { body = JSON.parse(text); } catch { /* plain text body */}
-    console.log(`\n===== ${label} =====\nSTATUS : ${response.status()} ${response.statusText()}\nBODY   :`, body);
-} 
 
 //================================================================
 // PART A: Restful Booker - 3 ways to authenticate the SAME update
@@ -40,7 +33,7 @@ test.describe('Auth on Restful Booker (cookie token, basic auth, none)', () => {
     test('1) token in a cookie header @api @regression', async ({ request}) => {
         const auth = await request.post('/auth', { data: {username: env.bookerUser, password: env.bookerPassword } });
         const { token } = await auth.json();                    //destructuring: pull token out of the body
-        console.log('cookie token: ', token);
+        logSecret('cookie token:', token);                       // prints only 'b0ee***', never the full token
 
         const res = await request.patch(`/booking/${bookingId}`, {
             data: {firstname: 'ViaCookie' },
@@ -53,7 +46,7 @@ test.describe('Auth on Restful Booker (cookie token, basic auth, none)', () => {
 
     test('2) Basic Auth header (username:password in base64) @api @regression', async ({ request }) => {
         const basic = Buffer.from(`${env.bookerUser}:${env.bookerPassword}`).toString('base64');
-        console.log('Basic Value: ', basic);                        //"admin:password123" -> YWRtaW46cGFzc3dvcmQxMjM=
+        logSecret('Basic Value:', basic);                           // base64 is ENCODING, not encryption: anyone can decode it, so mask it
 
         const res = await request.patch(`/booking/${bookingId}`, {
             data: { firstname: 'ViaBasic' },
@@ -138,7 +131,7 @@ test.describe('Bearer token auth on DummyJSON', () => {
         expect(parts).toHaveLength(3);
 
         const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
-        console.log('JWT Payload: ', payload);
+        logValue('JWT Payload:', payload);                         // personal fields like email are redacted
 
         expect(payload.username).toBe(env.dummyUser);
         expect(payload.exp).toBeGreaterThan(Math.floor(Date.now() / 1000));         // exp = expiry time, in seconds

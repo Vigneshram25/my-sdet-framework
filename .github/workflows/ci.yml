@@ -1,0 +1,172 @@
+name: CI
+
+# WHEN does this run?
+on:
+  pull_request:
+    branches: [develop, main]   # every PR into develop or main
+  push:
+    branches: [develop]         # after a merge into develop
+  workflow_dispatch:            # a "Run workflow" button for manual runs
+
+# The jobs can only READ the repo (least privilege)
+permissions:
+  contents: read
+
+# If you push again to the same PR, cancel the old run that's still going
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Test configuration for ALL jobs (Lesson 6.4c: no more .env file in CI)
+#   vars.*    = Repository VARIABLES: plain config, visible, safe in logs
+#   secrets.* = Repository SECRETS: encrypted, write-only, masked as *** in logs
+env:
+  ENV: ${{ vars.ENV }}
+  UI_BASE_URL: ${{ vars.UI_BASE_URL }}
+  API_BASE_URL: ${{ vars.API_BASE_URL }}
+  SAUCE_USER: ${{ secrets.SAUCE_USER }}
+  SAUCE_PASSWORD: ${{ secrets.SAUCE_PASSWORD }}
+  BOOKER_USER: ${{ secrets.BOOKER_USER }}
+  BOOKER_PASSWORD: ${{ secrets.BOOKER_PASSWORD }}
+  DUMMY_USER: ${{ secrets.DUMMY_USER }}
+  DUMMY_PASSWORD: ${{ secrets.DUMMY_PASSWORD }}
+
+jobs:
+  # ───────────── Job 1: Type-check & API tests ─────────────
+  api-tests:
+    name: Type-check & API tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v6
+
+      - name: Set up Node 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies (exact versions from package-lock)
+        run: npm ci
+
+      - name: Type-check
+        run: npx tsc --noEmit
+
+      - name: Run API tests
+        run: npx playwright test --project=api
+
+  # ───────────── Job 2: UI tests on Chromium ─────────────
+  ui-tests:
+    name: UI tests (chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v6
+
+      - name: Set up Node 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium + Linux system libraries
+        run: npx playwright install --with-deps chromium
+
+      - name: Run UI tests (setup login runs first automatically)
+        run: npx playwright test --project=chromium
+
+      - name: Upload HTML report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-html-report
+          path: playwright-report/
+          retention-days: 7
+
+      - name: Upload traces, screenshots and videos (on failure)
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-test-results
+          path: test-results/
+          retention-days: 7
+
+      - name: Upload Allure results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-allure-results
+          path: allure-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # ───────────── Job 3: DB & full-stack tests ─────────────
+  db-tests:
+    name: DB & full-stack tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    # Throwaway CI database: lives only for this job, holds only seed data
+    env:
+      POSTGRES_PASSWORD: ci_throwaway_pw
+      DATABASE_URL: postgresql://postgres:ci_throwaway_pw@localhost:5432/shopdb
+
+    services:
+      postgres:
+        image: postgres:16-alpine          # same version as docker-compose.yml
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_throwaway_pw   # must match DATABASE_URL above
+          POSTGRES_DB: shopdb
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d shopdb"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v6
+
+      - name: Set up Node 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Load schema and seed data into Postgres
+        run: |
+          psql --version
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/init/01-schema.sql -f db/init/02-seed.sql
+          psql "$DATABASE_URL" -c "SELECT COUNT(*) AS customers FROM customers;"
+
+      - name: Run DB tests
+        run: npm run test:db
+
+      - name: Install Chromium + Linux system libraries
+        run: npx playwright install --with-deps chromium
+
+      - name: Run full-stack tests (webServer starts the demo shop)
+        run: npm run test:fullstack
+
+      - name: Upload report, traces and videos (on failure)
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: db-test-results
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

@@ -1,5 +1,6 @@
-import { test, expect, APIRequestContext, APIResponse } from '@playwright/test';
+import { test, expect, APIRequestContext } from '@playwright/test';
 import { env } from '@config/env';
+import { logResponse } from '../../src/utils/apiLogger';         // shared, redacting logger (Lesson 6.4b)
 
 
 //--------------TYPES: describes the data once
@@ -26,17 +27,6 @@ function buildBooking(overrides:Partial<Booking> = {}): Booking {
     };
 }
 
-// ---------- LOG HELPER: print method, URL, status and body of ANY response ----------
-async function logResponse(label: string, response: APIResponse): Promise<void> {
-    const text = await response.text();                     // raw body (works for JSON and plain text)
-    let body: unknown = text;
-    try { body = JSON.parse(text); } catch { /* not JSON, e.g. "Created" from DELETE */ }
-    console.log(`\n===== ${label} =====`);
-    console.log(`URL    : ${response.url()}`);
-    console.log(`STATUS : ${response.status()} ${response.statusText()}`);
-    console.log('BODY   :', body);
-}
-
 //--------------------HELPER: get an auth token (full auth lesson = 4.3)------------------------------
 async function getToken(request: APIRequestContext): Promise<string> {
     const response = await request.post('/auth', {
@@ -50,7 +40,7 @@ async function getToken(request: APIRequestContext): Promise<string> {
 
 test.describe('Restful Booker - CRUD', () => {
     let createdId: number | undefined;                                  //remember what we created, so afterEach can delete it
-    
+
     test.afterEach(async ({ request }, testinfo) => {
         //Cleanup runs after every test, pass or fail: leave no junk data behind
         if (createdId) {
@@ -73,7 +63,7 @@ test.describe('Restful Booker - CRUD', () => {
 
         const body = await response.json();
         createdId = body.bookingid;
-        
+
         expect(typeof body.bookingid).toBe('number');
         expect(body.booking).toEqual(newBooking);               //the API returns exactly what we sent
     });

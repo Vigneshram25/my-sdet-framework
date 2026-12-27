@@ -26,8 +26,12 @@ test.describe('Form Elements', () => {
         await expect(dropdown.locator('option:checked')).toHaveText('Option 1');
     });
 
-    test('radio, day checkboxes, country snd multi-select @regresion', async ({ page }) => {
+    test('radio, day checkboxes, country and multi-select @regression', async ({ page }) => {
         await page.goto(SITES.practice);
+        // Google/Blogger shows a reCAPTCHA to data-centre IPs (e.g. GitHub runners). We never try to bypass a CAPTCHA:
+        // if the real page didn't load, skip with a clear reason instead of failing for something that isn't our bug.
+        const blocked = await page.getByText('unusual traffic from your computer network').isVisible();
+        test.skip(blocked, 'testautomationpractice.blogspot.com served a reCAPTCHA to this IP (CI data centre)');
         //radio: only one in the group can be selected
         await page.locator('#male').check();
         await expect(page.locator('#male')).toBeChecked();
@@ -61,7 +65,7 @@ test.describe('Mouse, Keyboard, waits, upload, auth', () => {
         await expect(firstFigure.getByRole('heading', { name: 'name: user1 '})).toBeVisible();
     });
 
-    test('keyboard: pressa a key @regression', async ({ page }) => {
+    test('keyboard: press a key @regression', async ({ page }) => {
         await page.goto(`${SITES.theInternet}/key_presses`);
         await page.locator('#target').press('A');
         await expect(page.locator('#result')).toHaveText('You entered: A');
