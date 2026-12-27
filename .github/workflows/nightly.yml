@@ -15,12 +15,18 @@ concurrency:
   group: nightly-${{ github.ref }}
   cancel-in-progress: true
 
+# src/config/env.ts validates ALL of these when playwright.config.ts loads,
+# so every run needs them, even a UI-only run.
 env:
   ENV: ${{ vars.ENV }}
   UI_BASE_URL: ${{ vars.UI_BASE_URL }}
   API_BASE_URL: ${{ vars.API_BASE_URL }}
   SAUCE_USER: ${{ secrets.SAUCE_USER }}
   SAUCE_PASSWORD: ${{ secrets.SAUCE_PASSWORD }}
+  BOOKER_USER: ${{ secrets.BOOKER_USER }}
+  BOOKER_PASSWORD: ${{ secrets.BOOKER_PASSWORD }}
+  DUMMY_USER: ${{ secrets.DUMMY_USER }}
+  DUMMY_PASSWORD: ${{ secrets.DUMMY_PASSWORD }}
 
 jobs:
   cross-browser:
