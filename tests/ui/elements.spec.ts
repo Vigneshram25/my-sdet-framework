@@ -28,6 +28,10 @@ test.describe('Form Elements', () => {
 
     test('radio, day checkboxes, country and multi-select @regression', async ({ page }) => {
         await page.goto(SITES.practice);
+        // Google/Blogger shows a reCAPTCHA to data-centre IPs (e.g. GitHub runners). We never try to bypass a CAPTCHA:
+        // if the real page didn't load, skip with a clear reason instead of failing for something that isn't our bug.
+        const blocked = await page.getByText('unusual traffic from your computer network').isVisible();
+        test.skip(blocked, 'testautomationpractice.blogspot.com served a reCAPTCHA to this IP (CI data centre)');
         //radio: only one in the group can be selected
         await page.locator('#male').check();
         await expect(page.locator('#male')).toBeChecked();
